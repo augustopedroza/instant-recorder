@@ -155,12 +155,46 @@ class VolumeKeyTriggerService : AccessibilityService() {
         else -> false
     }
 
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        running = this
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        running = null
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        running = null
+        super.onDestroy()
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     override fun onInterrupt() = Unit
 
     companion object {
         private const val TAG = "VolumeKeyTrigger"
         private const val RESTORE_DELAY_MS = 150L
+
+        /** The bound service. An accessibility service runs in our own process, so this is just us. */
+        private var running: VolumeKeyTriggerService? = null
+
+        /**
+         * Switches the accessibility service off, exactly as the Accessibility screen's own switch
+         * would. Banking apps refuse to run while any accessibility service is enabled -- they can't
+         * tell that this one only watches the volume keys -- so this is the way to satisfy them
+         * without giving up the trigger for good.
+         *
+         * Returns false if the service wasn't running. Only the user can switch it back on, from
+         * [settingsIntent]: an app may disable itself but never enable itself.
+         */
+        fun pause(): Boolean {
+            val service = running ?: return false
+            running = null
+            service.disableSelf()
+            return true
+        }
 
         fun isEnabled(context: Context): Boolean {
             val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
@@ -214,5 +248,38 @@ class RecordTileService : TileService() {
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
+    }
+}
+
+
+/**
+ * Quick Settings tile for the volume-button trigger: on while the accessibility service is enabled,
+ * one tap to switch it off before opening a banking app. A tap while paused opens Accessibility
+ * settings on our entry, since nothing but the user can switch the service back on.
+ */
+class PauseTriggerTileService : TileService() {
+    override fun onStartListening() = refresh()
+
+    override fun onClick() {
+        if (VolumeKeyTriggerService.pause()) {
+            // Settings.Secure still reads as enabled for a moment, so say what we just did.
+            refresh(on = false)
+            return
+        }
+        val intent = VolumeKeyTriggerService.settingsIntent(this)
+        if (Build.VERSION.SDK_INT >= 34) {
+            startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE))
+        } else {
+            @Suppress("DEPRECATION")
+            startActivityAndCollapse(intent)
+        }
+    }
+
+    private fun refresh(on: Boolean = VolumeKeyTriggerService.isEnabled(this)) {
+        val tile = qsTile ?: return
+        tile.state = if (on) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        tile.label = getString(if (on) R.string.pause_tile_label else R.string.pause_tile_label_paused)
+        tile.icon = Icon.createWithResource(this, if (on) R.drawable.ic_mic else R.drawable.ic_mic_off)
+        tile.updateTile()
     }
 }

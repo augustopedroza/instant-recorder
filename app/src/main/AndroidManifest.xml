@@ -97,6 +97,19 @@
             </intent-filter>
         </service>
 
+        <!-- Pulls the volume-button trigger's accessibility service down in one tap, for bank
+             apps that refuse to run while any accessibility service is enabled. -->
+        <service
+            android:name=".trigger.PauseTriggerTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_mic_off"
+            android:label="@string/pause_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".tasks.TaskActionReceiver"
             android:exported="false" />

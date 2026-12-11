@@ -73,7 +73,7 @@ fun SettingsScreen(vm: MainViewModel) {
     val installed by vm.installedModels.collectAsStateWithLifecycle()
     val downloads by vm.downloads.collectAsStateWithLifecycle()
     val tick = rememberResumeTick()
-    val triggerOn = remember(tick) { VolumeKeyTriggerService.isEnabled(context) }
+    var triggerOn by remember(tick) { mutableStateOf(VolumeKeyTriggerService.isEnabled(context)) }
     val exactAlarms = remember(tick) { context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms() }
     val fullScreenAllowed = remember(tick) { canAlarmFullScreen(context) }
     val promotedAllowed = remember(tick) {
@@ -139,6 +139,27 @@ fun SettingsScreen(vm: MainViewModel) {
                     onClick = { context.launchSafely(VolumeKeyTriggerService.settingsIntent(context)) },
                     modifier = Modifier.padding(horizontal = 16.dp),
                 ) { Text("Open accessibility settings") }
+            } else {
+                ListItem(
+                    headlineContent = { Text("Banking apps") },
+                    supportingContent = {
+                        Text(
+                            "Many bank apps refuse to run while any accessibility service is switched on, " +
+                                "and they can't tell that this one only watches the volume buttons. Pause it " +
+                                "before you bank. Switching it back on is a trip to Accessibility settings — " +
+                                "Android lets an app switch itself off but never on. The \"Volume trigger\" " +
+                                "Quick Settings tile does the same from the pull-down shade."
+                        )
+                    },
+                )
+                Button(
+                    onClick = {
+                        VolumeKeyTriggerService.pause()
+                        triggerOn = false
+                        Toast.makeText(context, "Volume trigger paused. Your bank app will run now.", Toast.LENGTH_LONG).show()
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                ) { Text("Pause for banking") }
             }
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
                 TriggerGesture.entries.forEachIndexed { i, gesture ->
